@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academy Decision Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { background-color: #0f172a; color: white; overflow: hidden; }
+        .tree-container {
+            width: 100vw;
+            height: 100vh;
+            overflow: auto;
+            cursor: grab;
+        }
+        .tree-container:active { cursor: grabbing; }
+        
+        /* Node Styles */
+        .node {
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 10;
+        }
+        .node:hover { transform: scale(1.05); z-index: 20; }
+        
+        /* Connector Lines */
+        svg { pointer-events: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+        path { fill: none; stroke-width: 2px; transition: all 0.5s ease; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- DATA STRUCTURE ---
+        const treeData = {
+            id: 'root',
+            label: 'GAME START',
+            type: 'root',
+            children: [
+                {
+                    id: 'red',
+                    label: 'RED ZONE',
+                    sub: 'Own Try Line -> Halfway',
+                    color: 'border-red-500 bg-red-900/20 text-red-100',
+                    stroke: '#ef4444',
+                    children: [
+                        {
+                            id: 'red-pressure',
+                            label: 'Caught Deep / Pressure',
+                            type: 'scenario',
+                            children: [
+                                {
+                                    id: 'red-org-no',
+                                    label: 'Disorganized?',
+                                    type: 'question',
+                                    children: [
+                                        { id: 'red-settlers', label: 'FWD SETTLERS', type: 'action', desc: '1-out carries. Buy Time.' }
+                                    ]
+                                },
+                                {
+                                    id: 'red-org-yes',
+                                    label: 'Organized?',
+                                    type: 'question',
+                                    children: [
+                                        { id: 'red-kick9', label: '9: LONG & ON', type: 'action', desc: 'Find Grass. Chase Hard.' },
+                                        { id: 'red-kick10', label: '10: LONG & OFF', type: 'action', desc: 'Only if Lineout D is strong.' }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 'yellow',
+                    label: 'YELLOW ZONE',
+                    sub: 'Halfway -> Opp 22',
+                    color: 'border-yellow-500 bg-yellow-900/20 text-yellow-100',
+                    stroke: '#eab308',
+                    children: [
+                        {
+                            id: 'yel-turnover',
+                            label: 'Turnover Won',
+                            type: 'scenario',
+                            children: [
+                                { 
+                                    id: 'yel-bingo', 
+                                    label: '1. PUNCH BINGO', 
+                                    type: 'action', 
+                                    desc: 'Hard line close to ruck.',
+                                    children: [
+                                        { 
+                                            id: 'yel-tango', 
+                                            label: '2. TANGO CALL', 
+                                            type: 'action', 
+                                            desc: 'Hit Middle -> Rewind Short.' 
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            id: 'yel-stale',
+                            label: 'Stalemate / Slow Ball',
+                            type: 'scenario',
+                            children: [
+                                {
+                                    id: 'yel-rush',
+                                    label: 'Def Line Speed?',
+                                    type: 'question',
+                                    children: [
+                                        { id: 'yel-rush-yes', label: 'FAST: Grubber', type: 'action', desc: 'Turn them. 1-sided attack.' },
+                                        { id: 'yel-rush-no', label: 'SLOW: Long & On', type: 'action', desc: 'Force Knock-on -> Scrum.' }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 'green',
+                    label: 'GREEN ZONE',
+                    sub: 'Opp 22 -> Try Line',
+                    color: 'border-green-500 bg-green-900/20 text-green-100',
+                    stroke: '#22c55e',
+                    children: [
+                        {
+                            id: 'grn-set',
+                            label: 'Set Piece',
+                            type: 'scenario',
+                            children: [
+                                {
+                                    id: 'grn-maul',
+                                    label: 'FAKE RED 5',
+                                    type: 'action',
+                                    desc: 'Maul -> Bail Early',
+                                    children: [
+                                        { id: 'grn-red2', label: 'RED 2 STRIKE', type: 'action', desc: 'Backs Edge Attack' }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            id: 'grn-phase',
+                            label: 'Phase Play',
+                            type: 'scenario',
+                            children: [
+                                {
+                                    id: 'grn-rule',
+                                    label: 'NO OFFLOADS',
+                                    type: 'action',
+                                    desc: 'Golden Rule',
+                                    children: [
+                                        { 
+                                            id: 'grn-tango', 
+                                            label: 'TANGO (REWIND)', 
+                                            type: 'action', 
+                                            desc: 'Hit Short Side immediately.' 
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+
+        // --- RECURSIVE NODE RENDERER ---
+        const TreeNode = ({ node, level = 0 }) => {
+            // Determine styles based on type
+            let baseClass = "flex flex-col items-center p-3 rounded-lg border-2 shadow-xl min-w-[140px] text-center relative bg-slate-800";
+            
+            if (node.type === 'root') baseClass += " border-slate-400 text-slate-200 font-bold text-lg tracking-widest";
+            else if (node.color) baseClass += ` ${node.color}`;
+            else if (node.type === 'scenario') baseClass += " border-slate-600 bg-slate-700 text-slate-300 text-sm font-semibold uppercase";
+            else if (node.type === 'question') baseClass += " border-indigo-500 bg-indigo-900/30 text-indigo-200 text-xs font-bold rounded-full px-6";
+            else if (node.type === 'action') baseClass += " border-white bg-slate-900 text-white text-xs font-bold uppercase tracking-wider hover:bg-slate-700 cursor-pointer";
+
+            return (
+                <div className="flex flex-col items-center mx-4 group">
+                    {/* The Node Card */}
+                    <div id={`node-${node.id}`} className={baseClass}>
+                        <div className="z-10">{node.label}</div>
+                        {node.sub && <div className="text-[10px] opacity-70 mt-1">{node.sub}</div>}
+                        {node.desc && <div className="text-[9px] mt-2 bg-black/30 px-2 py-1 rounded text-slate-300 font-normal normal-case">{node.desc}</div>}
+                        
+                        {/* Connector Dot for Lines */}
+                        <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-500 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    </div>
+
+                    {/* Children Container */}
+                    {node.children && node.children.length > 0 && (
+                        <div className="flex mt-12 relative">
+                            {node.children.map(child => (
+                                <TreeNode key={child.id} node={child} level={level + 1} />
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- CONNECTOR LINE DRAWER ---
+        const TreeConnector = () => {
+            const [paths, setPaths] = useState([]);
+
+            const calculatePaths = () => {
+                const newPaths = [];
+                
+                const traverse = (node) => {
+                    const parentEl = document.getElementById(`node-${node.id}`);
+                    if (!parentEl) return;
+                    
+                    if (node.children) {
+                        node.children.forEach(child => {
+                            const childEl = document.getElementById(`node-${child.id}`);
+                            if (childEl) {
+                                const pRect = parentEl.getBoundingClientRect();
+                                const cRect = childEl.getBoundingClientRect();
+                                const containerRect = document.querySelector('.tree-content').getBoundingClientRect();
+
+                                // Calculate relative coordinates
+                                const startX = pRect.left + pRect.width / 2 - containerRect.left;
+                                const startY = pRect.bottom - containerRect.top;
+                                const endX = cRect.left + cRect.width / 2 - containerRect.left;
+                                const endY = cRect.top - containerRect.top;
+
+                                // Color based on the PARENT's branch
+                                let strokeColor = '#475569'; // default slate
+                                if (node.stroke) strokeColor = node.stroke;
+                                // Inherit stroke for scenarios/actions based on zone parent logic would be complex here, 
+                                // so we keep it simple or inherit if we passed props down. 
+                                // For visual punch, let's hardcode the zone logic or just use white for sub-branches.
+                                if (node.id === 'red' || child.id.startsWith('red')) strokeColor = '#ef4444';
+                                if (node.id === 'yellow' || child.id.startsWith('yel')) strokeColor = '#eab308';
+                                if (node.id === 'green' || child.id.startsWith('grn')) strokeColor = '#22c55e';
+
+                                newPaths.push({
+                                    d: `M ${startX} ${startY} C ${startX} ${startY + 40}, ${endX} ${endY - 40}, ${endX} ${endY}`,
+                                    stroke: strokeColor
+                                });
+                            }
+                            traverse(child);
+                        });
+                    }
+                };
+                traverse(treeData);
+                setPaths(newPaths);
+            };
+
+            useEffect(() => {
+                // Wait for DOM to render nodes
+                setTimeout(calculatePaths, 100);
+                window.addEventListener('resize', calculatePaths);
+                return () => window.removeEventListener('resize', calculatePaths);
+            }, []);
+
+            return (
+                <svg>
+                    {paths.map((p, i) => (
+                        <path key={i} d={p.d} stroke={p.stroke} />
+                    ))}
+                </svg>
+            );
+        };
+
+        const App = () => {
+            const containerRef = useRef(null);
+            
+            // Basic Drag to Scroll
+            const [isDragging, setIsDragging] = useState(false);
+            const [startX, setStartX] = useState(0);
+            const [scrollLeft, setScrollLeft] = useState(0);
+            const [startY, setStartY] = useState(0);
+            const [scrollTop, setScrollTop] = useState(0);
+
+            const onMouseDown = (e) => {
+                setIsDragging(true);
+                setStartX(e.pageX - containerRef.current.offsetLeft);
+                setScrollLeft(containerRef.current.scrollLeft);
+                setStartY(e.pageY - containerRef.current.offsetTop);
+                setScrollTop(containerRef.current.scrollTop);
+            };
+
+            const onMouseUp = () => setIsDragging(false);
+            const onMouseLeave = () => setIsDragging(false);
+
+            const onMouseMove = (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const x = e.pageX - containerRef.current.offsetLeft;
+                const walkX = (x - startX) * 1.5; // Scroll speed
+                containerRef.current.scrollLeft = scrollLeft - walkX;
+                
+                const y = e.pageY - containerRef.current.offsetTop;
+                const walkY = (y - startY) * 1.5;
+                containerRef.current.scrollTop = scrollTop - walkY;
+            };
+
+            return (
+                <div 
+                    className="tree-container" 
+                    ref={containerRef}
+                    onMouseDown={onMouseDown}
+                    onMouseLeave={onMouseLeave}
+                    onMouseUp={onMouseUp}
+                    onMouseMove={onMouseMove}
+                >
+                    <div className="tree-content inline-block p-20 min-w-max relative">
+                         {/* Header Overlay */}
+                         <div className="absolute top-10 left-10 z-50 pointer-events-none">
+                            <h1 className="text-3xl font-bold text-white tracking-tighter">ATTACK <span className="text-indigo-500">SYSTEM</span></h1>
+                            <p className="text-slate-400 text-xs uppercase tracking-widest mt-1">Logic Map v1.0</p>
+                            <div className="mt-4 text-[10px] text-slate-500 flex gap-4">
+                                <span className="flex items-center gap-1"><div className="w-2 h-2 bg-red-500 rounded-full"></div> Red Zone</span>
+                                <span className="flex items-center gap-1"><div className="w-2 h-2 bg-yellow-500 rounded-full"></div> Yellow Zone</span>
+                                <span className="flex items-center gap-1"><div className="w-2 h-2 bg-green-500 rounded-full"></div> Green Zone</span>
+                            </div>
+                        </div>
+
+                        <TreeConnector />
+                        <TreeNode node={treeData} />
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
